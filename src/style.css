@@ -1,0 +1,318 @@
+:root {
+  font-family: Inter, 'Segoe UI', sans-serif;
+  color: #17333a;
+  background: #f5f8f8;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 360px;
+  min-height: 100vh;
+  margin: 0;
+  background: #f5f8f8;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+.v-application {
+  font-family: Inter, 'Segoe UI', sans-serif !important;
+}
+
+.v-main {
+  background: #f5f8f8;
+}
+
+.app-sidebar {
+  background: #031b25 !important;
+  color: #e6f1ef;
+}
+
+.brand-mark {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid rgba(133, 216, 198, 0.3);
+  border-radius: 12px;
+  background: #164b4b;
+  color: #a4e2d2;
+}
+
+.sidebar-link {
+  margin: 4px 12px;
+  border-radius: 11px !important;
+  color: #a9bec1 !important;
+  min-height: 46px !important;
+}
+
+.sidebar-link:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: white !important;
+}
+
+.sidebar-link.router-link-active {
+  background: #174b4b !important;
+  color: #b6ecdc !important;
+}
+
+.page-frame {
+  width: min(100%, 1500px);
+  margin: 0 auto;
+  padding: 34px 40px 52px;
+}
+
+.page-title {
+  margin: 0;
+  color: #102b32;
+  font-family: Inter, 'Segoe UI', sans-serif;
+  font-size: clamp(1.55rem, 2.2vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+}
+
+.page-subtitle {
+  margin-top: 8px;
+  color: #718589;
+  font-size: 0.94rem;
+  line-height: 1.55;
+}
+
+.eyebrow {
+  color: #178579;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.section-title {
+  color: #17333a;
+  font-family: Inter, 'Segoe UI', sans-serif;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.section-caption {
+  color: #829398;
+  font-size: 0.82rem;
+}
+
+.surface-card {
+  border: 1px solid #e6eded !important;
+  border-radius: 16px !important;
+  background: #fff !important;
+  box-shadow: 0 5px 18px rgba(18, 54, 59, 0.035) !important;
+}
+
+.stat-card {
+  position: relative;
+  min-height: 138px;
+  overflow: hidden;
+}
+
+.stat-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 13px;
+  background: #e9f5f1;
+  color: #218b7e;
+}
+
+.stat-value {
+  margin-top: 16px;
+  color: #17333a;
+  font-family: Inter, 'Segoe UI', sans-serif;
+  font-size: 1.9rem;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 1;
+}
+
+.stat-label {
+  margin-top: 7px;
+  color: #7d8f93;
+  font-size: 0.82rem;
+}
+
+.table-head {
+  color: #819195 !important;
+  font-size: 0.7rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.table-cell {
+  color: #29444a !important;
+  font-size: 0.86rem !important;
+}
+
+.quiet-alert {
+  border: 1px solid #e2ebea;
+  border-radius: 12px;
+  background: #f8fbfa;
+  color: #60777b;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.empty-state {
+  display: grid;
+  min-height: 180px;
+  place-items: center;
+  padding: 28px;
+  color: #829398;
+  text-align: center;
+}
+
+.empty-state .v-icon {
+  margin-bottom: 12px;
+  color: #83b9ad;
+}
+
+.login-wrap {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 0.9fr);
+  background: #f6f9f8;
+}
+
+.login-brand-panel {
+  position: relative;
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: clamp(32px, 6vw, 82px);
+  background: #031b25;
+  color: #e5f1ef;
+}
+
+.login-brand-panel::after {
+  position: absolute;
+  right: -120px;
+  bottom: -240px;
+  width: 540px;
+  height: 540px;
+  border: 1px solid rgba(126, 202, 185, 0.19);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 45px rgba(126, 202, 185, 0.035),
+    0 0 0 95px rgba(126, 202, 185, 0.025);
+  content: '';
+}
+
+.login-form-panel {
+  display: grid;
+  place-items: center;
+  padding: 32px;
+}
+
+.login-form {
+  width: min(100%, 420px);
+}
+
+.login-title {
+  color: #102b32;
+  font-family: Inter, 'Segoe UI', sans-serif;
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+}
+
+.text-muted {
+  color: #7d8f93;
+}
+
+.soft-divider {
+  border-color: #edf1f0 !important;
+}
+
+.clickable-row {
+  cursor: pointer;
+}
+
+.clickable-row:hover {
+  background: #f7fbfa;
+}
+
+.chart-grid {
+  stroke: #edf2f1;
+  stroke-width: 1;
+}
+
+.chart-line {
+  fill: none;
+  stroke: #218b7e;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+.chart-area {
+  fill: url(#occupancyGradient);
+}
+
+.chart-dot {
+  fill: white;
+  stroke: #218b7e;
+  stroke-width: 3;
+}
+
+.accessibility-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 960px) {
+  .page-frame {
+    padding: 28px 22px 40px;
+  }
+
+  .login-wrap {
+    grid-template-columns: 1fr;
+  }
+
+  .login-brand-panel {
+    min-height: 240px;
+  }
+}
+
+@media (max-width: 600px) {
+  body {
+    min-width: 320px;
+  }
+
+  .page-frame {
+    padding: 22px 16px 34px;
+  }
+
+  .login-form-panel {
+    align-items: start;
+    padding: 28px 22px;
+  }
+}
