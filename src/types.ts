@@ -130,9 +130,19 @@ export interface Forecast {
   absoluteError: number | null
 }
 
-export interface AccuracyMetrics {
-  evaluatedForecasts: number
-  meanAbsoluteErrorPct: number | null
+export interface AccuracyReport {
+  parkingLotId: number
+  from: string
+  to: string
+  accuracyMarginPct: number
+  computable: boolean
+  models: {
+    modelVersion: string
+    horizonMinutes: number
+    evaluatedForecasts: number
+    meanAbsoluteErrorPct: number | null
+    withinMarginPct: number | null
+  }[]
 }
 
 export interface CalendarEvent {

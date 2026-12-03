@@ -61,6 +61,7 @@ async function loadEvents(lotId: number): Promise<void> {
     const [eventsResponse, zonesResponse] = await Promise.all([
       api.get<CalendarEvent[]>('/calendar-events', {
         params: {
+          parkingLotId: lotId,
           from: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
           to: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString(),
         },

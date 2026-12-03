@@ -3,13 +3,22 @@ import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../api'
 import PageHeader from '../components/PageHeader.vue'
 import type {
-  AccuracyMetrics,
+  AccuracyReport,
   Forecast,
   Occupancy,
   OccupancySnapshot,
   ParkingLot,
   Zone,
 } from '../types'
+
+interface AccuracySummary {
+  evaluatedForecasts: number
+  meanAbsoluteErrorPct: number | null
+  withinMarginPct: number | null
+}
+
+/** Forecasts are kept 7 days, so accuracy is read over that window. */
+const accuracyWindowMs = 7 * 24 * 60 * 60 * 1000
 
 interface TrendPoint {
   at: string
@@ -19,7 +28,7 @@ interface TrendPoint {
 const lots = ref<ParkingLot[]>([])
 const selectedLotId = ref<number | null>(null)
 const current = ref<Occupancy | null>(null)
-const metrics = ref<AccuracyMetrics | null>(null)
+const metrics = ref<AccuracySummary | null>(null)
 const forecasts = ref<Forecast[]>([])
 const trend = ref<TrendPoint[]>([])
 const currentLoaded = ref(false)
@@ -27,11 +36,8 @@ const metricsLoaded = ref(false)
 const forecastsLoaded = ref(false)
 const historyLoaded = ref(false)
 const loading = ref(false)
-const generating = ref(false)
 const error = ref('')
 const warnings = ref<string[]>([])
-const notice = ref('')
-const noticeOpen = ref(false)
 
 const selectedLot = computed(() => lots.value.find((lot) => lot.id === selectedLotId.value) ?? null)
 const currentPct = computed(() => {
@@ -53,6 +59,22 @@ const chartArea = computed(() =>
     ? `${chartLine.value} L ${chartPoints.value.at(-1)?.x} 190 L ${chartPoints.value[0]?.x} 190 Z`
     : '',
 )
+
+/** Weighted by evaluated forecasts across model versions and horizons. */
+function summarizeAccuracy(report: AccuracyReport): AccuracySummary {
+  const evaluated = report.models.reduce((total, model) => total + model.evaluatedForecasts, 0)
+  if (!report.computable || evaluated === 0) {
+    return { evaluatedForecasts: evaluated, meanAbsoluteErrorPct: null, withinMarginPct: null }
+  }
+  const weighted = (pick: (model: AccuracyReport['models'][number]) => number | null) =>
+    report.models.reduce((total, model) => total + (pick(model) ?? 0) * model.evaluatedForecasts, 0) /
+    evaluated
+  return {
+    evaluatedForecasts: evaluated,
+    meanAbsoluteErrorPct: weighted((model) => model.meanAbsoluteErrorPct),
+    withinMarginPct: weighted((model) => model.withinMarginPct),
+  }
+}
 
 async function load(): Promise<void> {
   loading.value = true
@@ -89,7 +111,13 @@ async function loadLot(lotId: number): Promise<void> {
   try {
     const [occupancyResult, metricsResult, forecastsResult, zonesResult] = await Promise.allSettled([
       api.get<Occupancy>(`/parking-lots/${lotId}/occupancy`),
-      api.get<AccuracyMetrics>(`/parking-lots/${lotId}/forecasts/metrics`),
+      api.get<AccuracyReport>('/analytics/prediction-accuracy', {
+        params: {
+          parkingLotId: lotId,
+          from: new Date(now.getTime() - accuracyWindowMs).toISOString(),
+          to: now.toISOString(),
+        },
+      }),
       api.get<Forecast[]>(`/parking-lots/${lotId}/forecasts`),
       api.get<Zone[]>(`/parking-lots/${lotId}/zones`),
     ])
@@ -99,7 +127,7 @@ async function loadLot(lotId: number): Promise<void> {
     }
     else warnings.value.push(`Ocupación actual: ${errorMessage(occupancyResult.reason)}.`)
     if (metricsResult.status === 'fulfilled') {
-      metrics.value = metricsResult.value.data
+      metrics.value = summarizeAccuracy(metricsResult.value.data)
       metricsLoaded.value = true
     }
     else warnings.value.push(`Precisión: ${errorMessage(metricsResult.reason)}.`)
@@ -150,22 +178,6 @@ async function loadLot(lotId: number): Promise<void> {
   }
 }
 
-async function generateForecasts(): Promise<void> {
-  if (!selectedLotId.value) return
-  generating.value = true
-  error.value = ''
-  try {
-    await api.post(`/parking-lots/${selectedLotId.value}/forecasts`)
-    notice.value = 'Pronóstico actualizado.'
-    noticeOpen.value = true
-    await loadLot(selectedLotId.value)
-  } catch (requestError) {
-    error.value = errorMessage(requestError)
-  } finally {
-    generating.value = false
-  }
-}
-
 function percentage(value: number | null | undefined): string {
   return value == null ? '—' : `${Number(value).toFixed(1)}%`
 }
@@ -197,9 +209,6 @@ onMounted(load)
         class="lot-select"
         @update:model-value="(id: number) => loadLot(id)"
       />
-      <v-btn color="primary" prepend-icon="mdi-auto-fix" class="text-none" :loading="generating" :disabled="!selectedLotId" @click="generateForecasts">
-        Generar pronóstico
-      </v-btn>
     </template>
   </PageHeader>
 
@@ -223,7 +232,7 @@ onMounted(load)
         <v-card-text class="pa-5">
           <div class="stat-icon" style="background: #eef2fa; color: #5c6eaa"><v-icon icon="mdi-check-decagram-outline" /></div>
           <div class="stat-value">{{ metricsLoaded ? metrics?.evaluatedForecasts : '—' }}</div>
-          <div class="stat-label">Pronósticos evaluados</div>
+          <div class="stat-label">Pronósticos evaluados · últimos 7 días</div>
         </v-card-text>
       </v-card>
     </v-col>
@@ -232,7 +241,7 @@ onMounted(load)
         <v-card-text class="pa-5">
           <div class="stat-icon" style="background: #fff4e6; color: #b67a23"><v-icon icon="mdi-target" /></div>
           <div class="stat-value">{{ metricsLoaded ? percentage(metrics?.meanAbsoluteErrorPct) : '—' }}</div>
-          <div class="stat-label">Error absoluto medio del pronóstico</div>
+          <div class="stat-label">Error absoluto medio · {{ metricsLoaded ? percentage(metrics?.withinMarginPct) : '—' }} dentro del margen</div>
         </v-card-text>
       </v-card>
     </v-col>
@@ -328,7 +337,7 @@ onMounted(load)
             <div>
               <v-icon icon="mdi-crystal-ball" size="38" />
               <div class="font-weight-medium">Sin pronósticos disponibles</div>
-              <div class="text-caption mt-1">Genera un pronóstico cuando existan espacios con estado conocido.</div>
+              <div class="text-caption mt-1">El sistema genera los pronósticos de forma automática cuando hay espacios con estado conocido.</div>
             </div>
           </div>
           <v-divider class="my-5 soft-divider" />
@@ -339,8 +348,6 @@ onMounted(load)
       </v-card>
     </v-col>
   </v-row>
-
-  <v-snackbar v-model="noticeOpen" color="success" timeout="3500" role="status">{{ notice }}</v-snackbar>
 </template>
 
 <style scoped>
