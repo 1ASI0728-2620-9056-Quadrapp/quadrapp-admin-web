@@ -31,13 +31,17 @@ const dialogKind = ref<'register' | 'assign' | 'incident' | null>(null)
 const selectedDeviceId = ref<number | null>(null)
 const incidentFilter = ref<'OPEN' | 'RESOLVED' | 'ALL'>('OPEN')
 
-const registerForm = ref({
-  hardwareId: '',
-  type: 'SPACE_SENSOR',
-  reportIntervalSeconds: 60,
-  gatewayId: '',
-  firmwareVersion: '',
-})
+function emptyRegisterForm() {
+  return {
+    hardwareId: '',
+    type: 'SPACE_SENSOR',
+    reportIntervalSeconds: 60,
+    gatewayId: null as number | null,
+    firmwareVersion: '',
+  }
+}
+
+const registerForm = ref(emptyRegisterForm())
 const assignmentForm = ref({ spaceId: null as number | null, accessId: null as number | null })
 const incidentForm = ref({
   deviceId: null as number | null,
@@ -52,6 +56,16 @@ const needsAttention = computed(
 )
 const assignmentDevice = computed(
   () => devices.value.find((device) => device.id === selectedDeviceId.value) ?? null,
+)
+const gatewayOptions = computed(() =>
+  devices.value
+    .filter((device) => device.type === 'GATEWAY' && device.status !== 'DECOMMISSIONED')
+    .map((device) => ({ title: device.hardwareId, value: device.id })),
+)
+/** Sensors report through a gateway; the backend rejects one registered without it. */
+const needsGateway = computed(() => registerForm.value.type !== 'GATEWAY')
+const canRegister = computed(
+  () => !!registerForm.value.hardwareId.trim() && (!needsGateway.value || !!registerForm.value.gatewayId),
 )
 const spaceOptions = computed(() =>
   spaces.value.map((space) => ({ title: space.label, value: space.id })),
@@ -120,6 +134,7 @@ function openDialog(kind: NonNullable<typeof dialogKind.value>, device?: Device)
   dialogKind.value = kind
   dialogOpen.value = true
   selectedDeviceId.value = device?.id ?? null
+  if (kind === 'register') registerForm.value = emptyRegisterForm()
   if (kind === 'assign') assignmentForm.value = { spaceId: device?.spaceId ?? null, accessId: device?.accessId ?? null }
   if (kind === 'incident') incidentForm.value = { deviceId: device?.id ?? null, category: 'OTHER', details: '' }
 }
@@ -134,7 +149,7 @@ async function registerDevice(): Promise<void> {
       hardwareId: registerForm.value.hardwareId.trim(),
       type: registerForm.value.type,
       reportIntervalSeconds: Number(registerForm.value.reportIntervalSeconds),
-      gatewayId: registerForm.value.gatewayId ? Number(registerForm.value.gatewayId) : null,
+      gatewayId: needsGateway.value ? registerForm.value.gatewayId : null,
       directional: registerForm.value.type === 'PASS_SENSOR' ? true : null,
       firmwareVersion: registerForm.value.firmwareVersion.trim() || null,
     })
@@ -277,7 +292,7 @@ onMounted(load)
     </template>
   </PageHeader>
 
-  <v-alert v-if="error" type="error" variant="tonal" class="mb-5" role="alert">{{ error }}</v-alert>
+  <v-alert v-if="error && !dialogOpen" type="error" variant="tonal" class="mb-5" role="alert">{{ error }}</v-alert>
   <v-alert v-if="!isAdmin" type="info" variant="tonal" class="mb-5" role="note">
     Tu rol de operador permite monitorear dispositivos e incidencias. Las acciones de registro, asignación, baja y resolución están reservadas al administrador.
   </v-alert>
@@ -464,7 +479,14 @@ onMounted(load)
             variant="outlined"
           />
           <v-text-field v-model.number="registerForm.reportIntervalSeconds" label="Intervalo de reporte (segundos)" type="number" variant="outlined" />
-          <v-text-field v-model="registerForm.gatewayId" label="ID del gateway (opcional)" type="number" variant="outlined" />
+          <v-select
+            v-if="needsGateway"
+            v-model="registerForm.gatewayId"
+            :items="gatewayOptions"
+            label="Gateway"
+            variant="outlined"
+            no-data-text="Registra primero un gateway en este estacionamiento"
+          />
           <v-text-field v-model="registerForm.firmwareVersion" label="Versión de firmware (opcional)" variant="outlined" />
         </template>
         <template v-else-if="dialogKind === 'assign' && assignmentDevice">
@@ -514,7 +536,7 @@ onMounted(load)
           color="primary"
           class="text-none"
           :loading="saving"
-          :disabled="dialogKind === 'register' ? !registerForm.hardwareId.trim() : dialogKind === 'assign' ? !(assignmentForm.spaceId || assignmentForm.accessId) : !incidentForm.deviceId"
+          :disabled="dialogKind === 'register' ? !canRegister : dialogKind === 'assign' ? !(assignmentForm.spaceId || assignmentForm.accessId) : !incidentForm.deviceId"
           @click="dialogKind === 'register' ? registerDevice() : dialogKind === 'assign' ? assignDevice() : reportIncident()"
         >
           {{ dialogKind === 'register' ? 'Registrar' : dialogKind === 'assign' ? 'Guardar asignación' : 'Crear incidencia' }}
