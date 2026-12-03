@@ -33,6 +33,8 @@ La consola se publica en Vercel como sitio estático (`vercel.json`): Vite gener
 
 - Variable de entorno del proyecto en Vercel: `VITE_API_BASE_URL` (por ejemplo `https://api.54-198-188-252.sslip.io/api/v1`). Se lee al compilar, así que un cambio requiere un nuevo despliegue.
 - El backend debe incluir el dominio de la consola en `CORS_ALLOWED_ORIGINS`.
+- Para que el correo de invitación abra esta consola, el backend debe tener `INVITATION_URL_BASE=https://quadrapp-admin-web.vercel.app/accept-invitation` (el backend agrega `?token=<token>`).
+- Opcional: `VITE_APP_DOWNLOAD_URL` muestra el botón «Descargar la aplicación» tras aceptar una invitación.
 
 ## Funcionalidades
 
@@ -41,5 +43,6 @@ La consola se publica en Vercel como sitio estático (`vercel.json`): Vite gener
 - **Universidades** (`GET /iam/institutions`): directorio con búsqueda y filtro por estado, y **alta en 3 pasos** (datos de la universidad, dominios de correo, primer administrador) que se envía en un solo `POST /iam/institutions/onboardings`. Los errores 400, 409 y 422 del backend se muestran en el campo y el paso que corresponden.
 - **Ficha de universidad** (`GET /platform/institutions/{institutionId}`, `GET /iam/institutions/{institutionId}/users` y `/domains`): estacionamientos con su ocupación, administradores y operadores, dominios y resumen de dispositivos.
 - **Inventario IoT global** (`GET /platform/devices`): dispositivos de todas las universidades con filtros por universidad, salud, tipo e identificador; los filtros viven en la URL (`/devices?institutionId=7&status=UNREACHABLE`).
+- **Aceptar invitación** (`/accept-invitation?token=…`, pública, sin sesión): el enlace del correo de invitación lleva a esta página, que envía `POST /iam/invitation-acceptances` con `invitationToken` y `fullName`. Muestra el éxito con el siguiente paso (descargar la app e iniciar sesión) y los estados de enlace no válido o ya usado, invitación vencida y universidad no habilitada.
 
 La API, y no las restricciones visuales, es la autoridad para los permisos. Se envía el access token como `Bearer` y se renueva ante `401` usando el endpoint de refresh del backend.
