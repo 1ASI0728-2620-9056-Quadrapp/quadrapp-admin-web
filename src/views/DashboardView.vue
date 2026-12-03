@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../api'
+import { incidentCategoryLabel } from '../formatters'
 import PageHeader from '../components/PageHeader.vue'
 import type { Device, DeviceIncident, Occupancy, ParkingLot } from '../types'
 
@@ -287,7 +288,7 @@ onMounted(load)
               <v-list-item-title class="text-body-2 font-weight-medium">
                 {{ incident.hardwareId || `Dispositivo #${incident.deviceId ?? '—'}` }}
               </v-list-item-title>
-              <v-list-item-subtitle>{{ incident.category.replaceAll('_', ' ') }}</v-list-item-subtitle>
+              <v-list-item-subtitle>{{ incidentCategoryLabel(incident) }}</v-list-item-subtitle>
               <template #append>
                 <span class="text-caption text-medium-emphasis">{{ formatTime(incident.occurredAt) }}</span>
               </template>

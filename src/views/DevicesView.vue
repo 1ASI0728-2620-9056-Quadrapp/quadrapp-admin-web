@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { api, errorMessage } from '../api'
+import { incidentCategoryLabel } from '../formatters'
 import PageHeader from '../components/PageHeader.vue'
 import type {
   Device,
@@ -424,7 +425,7 @@ onMounted(load)
         <tbody>
           <tr v-for="incident in incidents" :key="incident.id">
             <td class="table-cell font-weight-medium">{{ incident.hardwareId || `#${incident.deviceId ?? '—'}` }}</td>
-            <td class="table-cell">{{ incident.category.replaceAll('_', ' ') }}</td>
+            <td class="table-cell">{{ incidentCategoryLabel(incident) }}</td>
             <td class="table-cell">{{ dateTime(incident.occurredAt) }}</td>
             <td class="table-cell">{{ incident.details || '—' }}</td>
             <td class="table-cell">

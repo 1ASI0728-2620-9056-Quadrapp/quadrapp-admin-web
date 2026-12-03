@@ -108,7 +108,7 @@ export interface DeviceIncident {
   deviceId: number | null
   hardwareId: string | null
   type: string
-  category: 'NO_COMMUNICATION' | 'WRONG_DATA' | 'LOW_BATTERY' | 'OTHER'
+  category: 'NO_COMMUNICATION' | 'WRONG_DATA' | 'LOW_BATTERY' | 'OTHER' | null
   details: string | null
   occurredAt: string
   resolvedAt: string | null
