@@ -24,6 +24,13 @@ npm run build
 npm run preview
 ```
 
+## Despliegue
+
+La consola se publica en Vercel como sitio estático (`vercel.json`): Vite genera `dist/` y todas las rutas se reescriben a `index.html`, para que recargar una ruta como `/devices` no responda 404.
+
+- Variable de entorno del proyecto en Vercel: `VITE_API_BASE_URL` (por ejemplo `https://api.54-198-188-252.sslip.io/api/v1`). Se lee al compilar, así que un cambio requiere un nuevo despliegue.
+- El backend debe incluir el dominio de la consola en `CORS_ALLOWED_ORIGINS`.
+
 ## Funcionalidades
 
 - Inicio de sesión institucional con OTP, renovación del token rotativo y cierre de sesión.
