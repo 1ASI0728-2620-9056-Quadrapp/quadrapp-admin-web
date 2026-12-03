@@ -36,13 +36,13 @@ async function load(): Promise<void> {
     const [domainsResponse, usersResponse, rolesResponse] = await Promise.all([
       api.get<InstitutionDomain[]>(`/iam/institutions/${institutionId.value}/domains`),
       api.get<InstitutionUser[]>(`/iam/institutions/${institutionId.value}/users`),
-      api.get<{ role: string }[]>('/iam/roles'),
+      api.get<{ name: string }[]>('/iam/roles'),
     ])
     domains.value = domainsResponse.data
     users.value = usersResponse.data
-    roleOptions.value = rolesResponse.data.map(({ role }) => ({
-      title: role === 'ADMIN' ? 'Administrador' : 'Operador',
-      value: role,
+    roleOptions.value = rolesResponse.data.map(({ name }) => ({
+      title: name === 'ADMIN' ? 'Administrador' : 'Operador',
+      value: name,
     }))
   } catch (loadError) {
     error.value = errorMessage(loadError)
@@ -131,7 +131,7 @@ onMounted(load)
     </template>
   </PageHeader>
 
-  <v-alert v-if="error" type="error" variant="tonal" class="mb-5" role="alert">{{ error }}</v-alert>
+  <v-alert v-if="error && !dialogOpen" type="error" variant="tonal" class="mb-5" role="alert">{{ error }}</v-alert>
   <v-alert type="info" variant="tonal" class="mb-5" role="note">
     Los dominios nuevos quedan pendientes de verificación. Solo el equipo PLATFORM_ADMIN puede verificarlos o retirarlos mediante el backend.
   </v-alert>

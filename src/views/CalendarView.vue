@@ -178,7 +178,7 @@ onMounted(load)
     </template>
   </PageHeader>
 
-  <v-alert v-if="error" type="error" variant="tonal" class="mb-5" role="alert">{{ error }}</v-alert>
+  <v-alert v-if="error && !dialogOpen" type="error" variant="tonal" class="mb-5" role="alert">{{ error }}</v-alert>
   <v-alert type="info" variant="tonal" class="mb-5" role="note">
     Al cancelar un evento, el backend lo conserva en el historial. No se puede editar ni reactivar: registra uno nuevo si necesitas cambiarlo.
   </v-alert>

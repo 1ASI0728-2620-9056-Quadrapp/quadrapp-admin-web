@@ -52,10 +52,13 @@ async function loadDetails(lotId: number): Promise<void> {
   error.value = ''
   loading.value = true
   try {
-    const [zonesResponse, accessesResponse] = await Promise.all([
+    const [zonesResponse, accessesResponse, statusesResponse] = await Promise.all([
       api.get<Zone[]>(`/parking-lots/${lotId}/zones`),
       api.get<ParkingAccess[]>(`/parking-lots/${lotId}/accesses`),
+      // Live status comes from Occupancy; the layout's own status field is not updated.
+      api.get<{ spaceId: number; status: Space['status'] }[]>(`/parking-lots/${lotId}/space-statuses`),
     ])
+    const liveStatus = new Map(statusesResponse.data.map(({ spaceId, status }) => [spaceId, status]))
     zones.value = zonesResponse.data
     accesses.value = accessesResponse.data
     const nestedLevels: Record<number, Level[]> = {}
@@ -67,7 +70,10 @@ async function loadDetails(lotId: number): Promise<void> {
         await Promise.all(
           levels.map(async (level) => {
             const { data: spaces } = await api.get<Space[]>(`/levels/${level.id}/spaces`)
-            nestedSpaces[level.id] = spaces
+            nestedSpaces[level.id] = spaces.map((space) => ({
+              ...space,
+              status: liveStatus.get(space.id) ?? 'UNKNOWN',
+            }))
           }),
         )
       }),
@@ -218,6 +224,22 @@ async function saveAccess(): Promise<void> {
   }
 }
 
+function statusText(status: Space['status']): string {
+  if (status === 'OCCUPIED') return 'Ocupado'
+  if (status === 'FREE') return 'Libre'
+  return 'Sin dato'
+}
+
+function spaceText(space: Space): string {
+  const status = statusText(space.status)
+  return space.type === 'ACCESSIBLE' ? `Accesible · ${status}` : status
+}
+
+/** "06:00:00" -> "06:00". */
+function hourMinute(time: string): string {
+  return time.slice(0, 5)
+}
+
 function statusColor(status: Space['status']): string {
   if (status === 'FREE') return 'success'
   if (status === 'OCCUPIED') return 'warning'
@@ -245,7 +267,7 @@ onMounted(loadLots)
     </template>
   </PageHeader>
 
-  <v-alert v-if="error" type="error" variant="tonal" class="mb-5" role="alert">
+  <v-alert v-if="error && !dialogOpen" type="error" variant="tonal" class="mb-5" role="alert">
     {{ error }}
   </v-alert>
   <v-alert type="info" variant="tonal" class="mb-5" role="note">
@@ -289,7 +311,7 @@ onMounted(loadLots)
         </div>
         <div class="section-caption mt-1">
           {{ selectedLot.address || 'Dirección no registrada' }}
-          <span v-if="selectedLot.opensAt && selectedLot.closesAt"> · {{ selectedLot.opensAt }}–{{ selectedLot.closesAt }}</span>
+          <span v-if="selectedLot.opensAt && selectedLot.closesAt"> · {{ hourMinute(selectedLot.opensAt) }}–{{ hourMinute(selectedLot.closesAt) }}</span>
         </div>
       </div>
       <div class="d-flex flex-wrap ga-5">
@@ -376,7 +398,7 @@ onMounted(loadLots)
                         variant="tonal"
                         size="small"
                       >
-                        {{ space.label }} · {{ space.type === 'ACCESSIBLE' ? 'Accesible' : space.status === 'UNKNOWN' ? 'Sin dato' : space.status === 'OCCUPIED' ? 'Ocupado' : 'Libre' }}
+                        {{ space.label }} · {{ spaceText(space) }}
                       </v-chip>
                     </div>
                     <div v-else class="text-caption text-medium-emphasis">Sin espacios registrados en este nivel.</div>
