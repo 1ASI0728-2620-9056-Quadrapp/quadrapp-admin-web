@@ -17,5 +17,5 @@ if (!('visualViewport' in globalThis)) {
 
 afterEach(() => {
   sessionStorage.clear()
-  vi.clearAllMocks()
+  vi.resetAllMocks()
 })
