@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api, errorMessage } from '../api'
-import { incidentCategoryLabel } from '../formatters'
+import { greeting, incidentCategoryLabel } from '../formatters'
 import PageHeader from '../components/PageHeader.vue'
 import type { Device, DeviceIncident, Occupancy, ParkingLot } from '../types'
 
@@ -116,7 +116,7 @@ onMounted(load)
 <template>
   <PageHeader
     eyebrow="Vista general"
-    title="Buenos días, equipo"
+    :title="`${greeting()}, equipo`"
     subtitle="Estado actual de la operación en tus estacionamientos."
   >
     <template #actions>

@@ -263,6 +263,11 @@ function dateTime(value: string | null): string {
 watch(incidentFilter, () => {
   if (selectedLotId.value) void loadLot(selectedLotId.value)
 })
+// A dialog's error belongs to the dialog: closing it discards the error.
+watch(dialogOpen, (open) => {
+  if (!open) error.value = ''
+})
+
 onMounted(load)
 </script>
 
