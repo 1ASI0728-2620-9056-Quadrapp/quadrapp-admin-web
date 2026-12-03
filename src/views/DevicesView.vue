@@ -1,537 +1,268 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { api, errorMessage } from '../api'
-import { incidentCategoryLabel } from '../formatters'
 import PageHeader from '../components/PageHeader.vue'
-import type {
-  Device,
-  DeviceIncident,
-  Level,
-  ParkingAccess,
-  ParkingLot,
-  Space,
-  Zone,
-} from '../types'
-import { activeSession } from '../session'
+import {
+  dateTimeLabel,
+  deviceStatusColor,
+  deviceStatusLabel,
+  deviceStatuses,
+  deviceTypeLabel,
+  deviceTypes,
+} from '../formatters'
+import type { DevicePage, DeviceStatus, DeviceType, InstitutionDirectoryEntry } from '../types'
 
-const isAdmin = computed(() => activeSession.value?.user.role === 'ADMIN')
-const lots = ref<ParkingLot[]>([])
-const selectedLotId = ref<number | null>(null)
-const devices = ref<Device[]>([])
-const incidents = ref<DeviceIncident[]>([])
-const spaces = ref<Space[]>([])
-const accesses = ref<ParkingAccess[]>([])
+interface DeviceFilters {
+  institutionId: number | null
+  status: DeviceStatus | null
+  type: DeviceType | null
+  search: string
+}
+
+const pageSize = 20
+const route = useRoute()
+const router = useRouter()
+const result = ref<DevicePage | null>(null)
+const institutions = ref<InstitutionDirectoryEntry[]>([])
+const page = ref(0)
+const searchInput = ref('')
 const loading = ref(false)
-const saving = ref(false)
 const error = ref('')
-const notice = ref('')
-const noticeOpen = ref(false)
-const dialogOpen = ref(false)
-const dialogKind = ref<'register' | 'assign' | 'incident' | null>(null)
-const selectedDeviceId = ref<number | null>(null)
-const incidentFilter = ref<'OPEN' | 'RESOLVED' | 'ALL'>('OPEN')
 
-const registerForm = ref({
-  hardwareId: '',
-  type: 'SPACE_SENSOR',
-  reportIntervalSeconds: 60,
-  gatewayId: '',
-  firmwareVersion: '',
-})
-const assignmentForm = ref({ spaceId: null as number | null, accessId: null as number | null })
-const incidentForm = ref({
-  deviceId: null as number | null,
-  category: 'OTHER',
-  details: '',
+const statusOptions = deviceStatuses.map((value) => ({ title: deviceStatusLabel(value), value }))
+const typeOptions = deviceTypes.map((value) => ({ title: deviceTypeLabel(value), value }))
+
+function single(value: unknown): string | null {
+  const raw = Array.isArray(value) ? value[0] : value
+  return typeof raw === 'string' && raw ? raw : null
+}
+
+/** The filters live in the URL, so a filtered inventory can be shared or opened from a university. */
+const filters = computed<DeviceFilters>(() => {
+  const institutionId = Number(single(route.query.institutionId))
+  const status = single(route.query.status)
+  const type = single(route.query.type)
+  return {
+    institutionId: Number.isInteger(institutionId) && institutionId > 0 ? institutionId : null,
+    status: deviceStatuses.includes(status as DeviceStatus) ? (status as DeviceStatus) : null,
+    type: deviceTypes.includes(type as DeviceType) ? (type as DeviceType) : null,
+    search: single(route.query.search) ?? '',
+  }
 })
 
-const selectedLot = computed(() => lots.value.find((lot) => lot.id === selectedLotId.value) ?? null)
-const openIncidents = computed(() => incidents.value.filter((incident) => incident.open).length)
-const needsAttention = computed(
-  () => devices.value.filter((device) => device.status === 'UNREACHABLE' || device.status === 'LOW_BATTERY').length,
-)
-const assignmentDevice = computed(
-  () => devices.value.find((device) => device.id === selectedDeviceId.value) ?? null,
-)
-const spaceOptions = computed(() =>
-  spaces.value.map((space) => ({ title: space.label, value: space.id })),
-)
-const accessOptions = computed(() =>
-  accesses.value.map((access) => ({ title: `${access.name} · ${access.type}`, value: access.id })),
-)
+const totalPages = computed(() => (result.value ? Math.max(1, Math.ceil(result.value.totalItems / pageSize)) : 1))
 
 async function load(): Promise<void> {
   loading.value = true
   error.value = ''
+  const { institutionId, status, type, search } = filters.value
+  const params: Record<string, string | number> = { page: page.value, size: pageSize }
+  if (institutionId) params.institutionId = institutionId
+  if (status) params.status = status
+  if (type) params.type = type
+  if (search) params.search = search
   try {
-    const { data } = await api.get<ParkingLot[]>('/parking-lots')
-    lots.value = data
-    if (!selectedLotId.value || !data.some((lot) => lot.id === selectedLotId.value)) {
-      selectedLotId.value = data[0]?.id ?? null
-    }
-    if (selectedLotId.value) await loadLot(selectedLotId.value)
+    const { data } = await api.get<DevicePage>('/platform/devices', { params })
+    result.value = data
   } catch (loadError) {
+    result.value = null
     error.value = errorMessage(loadError)
   } finally {
     loading.value = false
   }
 }
 
-async function loadLot(lotId: number): Promise<void> {
-  loading.value = true
-  error.value = ''
+async function loadInstitutions(): Promise<void> {
   try {
-    const [deviceResult, incidentResult, accessResult, zoneResult] = await Promise.all([
-      api.get<Device[]>('/devices', { params: { parkingLotId: lotId } }),
-      api.get<DeviceIncident[]>('/device-incidents', {
-        params: {
-          parkingLotId: lotId,
-          ...(incidentFilter.value === 'ALL' ? {} : { status: incidentFilter.value }),
-        },
-      }),
-      api.get<ParkingAccess[]>(`/parking-lots/${lotId}/accesses`),
-      api.get<Zone[]>(`/parking-lots/${lotId}/zones`),
-    ])
-    devices.value = deviceResult.data
-    incidents.value = incidentResult.data
-    accesses.value = accessResult.data
-    const allSpaces: Space[] = []
-    await Promise.all(
-      zoneResult.data.map(async (zone) => {
-        const { data: levels } = await api.get<Level[]>(`/zones/${zone.id}/levels`)
-        await Promise.all(
-          levels.map(async (level) => {
-            const { data } = await api.get<Space[]>(`/levels/${level.id}/spaces`)
-            allSpaces.push(...data.filter((space) => space.active))
-          }),
-        )
-      }),
-    )
-    spaces.value = allSpaces
-  } catch (loadError) {
-    error.value = errorMessage(loadError)
-  } finally {
-    loading.value = false
+    const { data } = await api.get<InstitutionDirectoryEntry[]>('/iam/institutions')
+    institutions.value = data
+  } catch {
+    institutions.value = []
   }
 }
 
-function openDialog(kind: NonNullable<typeof dialogKind.value>, device?: Device): void {
-  error.value = ''
-  dialogKind.value = kind
-  dialogOpen.value = true
-  selectedDeviceId.value = device?.id ?? null
-  if (kind === 'assign') assignmentForm.value = { spaceId: device?.spaceId ?? null, accessId: device?.accessId ?? null }
-  if (kind === 'incident') incidentForm.value = { deviceId: device?.id ?? null, category: 'OTHER', details: '' }
+async function applyFilters(next: Partial<DeviceFilters>): Promise<void> {
+  const merged = { ...filters.value, ...next }
+  const query: LocationQueryRaw = {}
+  if (merged.institutionId) query.institutionId = String(merged.institutionId)
+  if (merged.status) query.status = merged.status
+  if (merged.type) query.type = merged.type
+  if (merged.search.trim()) query.search = merged.search.trim()
+  await router.replace({ query })
 }
 
-async function registerDevice(): Promise<void> {
-  if (!selectedLotId.value || !registerForm.value.hardwareId.trim()) return
-  saving.value = true
-  error.value = ''
-  try {
-    await api.post<Device>('/devices', {
-      parkingLotId: selectedLotId.value,
-      hardwareId: registerForm.value.hardwareId.trim(),
-      type: registerForm.value.type,
-      reportIntervalSeconds: Number(registerForm.value.reportIntervalSeconds),
-      gatewayId: registerForm.value.gatewayId ? Number(registerForm.value.gatewayId) : null,
-      directional: registerForm.value.type === 'PASS_SENSOR' ? true : null,
-      firmwareVersion: registerForm.value.firmwareVersion.trim() || null,
-    })
-    dialogOpen.value = false
-    dialogKind.value = null
-    notice.value = 'Dispositivo registrado.'
-    noticeOpen.value = true
-    await loadLot(selectedLotId.value)
-  } catch (saveError) {
-    error.value = errorMessage(saveError)
-  } finally {
-    saving.value = false
-  }
+function changePage(value: number): void {
+  page.value = value - 1
+  void load()
 }
 
-async function assignDevice(): Promise<void> {
-  if (!selectedDeviceId.value || !assignmentDevice.value) return
-  saving.value = true
-  error.value = ''
-  try {
-    const isSpaceSensor = assignmentDevice.value.type === 'SPACE_SENSOR'
-    await api.put(`/devices/${selectedDeviceId.value}/assignment`, {
-      spaceId: isSpaceSensor ? assignmentForm.value.spaceId : null,
-      accessId: assignmentDevice.value.type === 'PASS_SENSOR' ? assignmentForm.value.accessId : null,
-    })
-    dialogOpen.value = false
-    dialogKind.value = null
-    notice.value = 'Asignación actualizada.'
-    noticeOpen.value = true
-    if (selectedLotId.value) await loadLot(selectedLotId.value)
-  } catch (saveError) {
-    error.value = errorMessage(saveError)
-  } finally {
-    saving.value = false
-  }
-}
+watch(
+  () => route.query,
+  () => {
+    page.value = 0
+    searchInput.value = filters.value.search
+    void load()
+  },
+)
 
-async function reportIncident(): Promise<void> {
-  if (!selectedLotId.value || !incidentForm.value.deviceId) return
-  saving.value = true
-  error.value = ''
-  try {
-    await api.post('/device-incidents', {
-      parkingLotId: selectedLotId.value,
-      deviceId: incidentForm.value.deviceId,
-      category: incidentForm.value.category,
-      details: incidentForm.value.details.trim() || null,
-    })
-    dialogOpen.value = false
-    dialogKind.value = null
-    notice.value = 'Incidencia registrada.'
-    noticeOpen.value = true
-    await loadLot(selectedLotId.value)
-  } catch (saveError) {
-    error.value = errorMessage(saveError)
-  } finally {
-    saving.value = false
-  }
-}
-
-async function resolveIncident(incident: DeviceIncident): Promise<void> {
-  error.value = ''
-  try {
-    await api.patch(`/device-incidents/${incident.id}`, { status: 'RESOLVED' })
-    notice.value = 'Incidencia resuelta.'
-    noticeOpen.value = true
-    if (selectedLotId.value) await loadLot(selectedLotId.value)
-  } catch (requestError) {
-    error.value = errorMessage(requestError)
-  }
-}
-
-async function decommission(device: Device): Promise<void> {
-  if (!window.confirm(`¿Dar de baja el dispositivo ${device.hardwareId}?`)) return
-  error.value = ''
-  try {
-    await api.delete(`/devices/${device.id}`)
-    notice.value = 'Dispositivo dado de baja.'
-    noticeOpen.value = true
-    if (selectedLotId.value) await loadLot(selectedLotId.value)
-  } catch (requestError) {
-    error.value = errorMessage(requestError)
-  }
-}
-
-function statusColor(status: Device['status']): string {
-  if (status === 'OPERATIONAL') return 'success'
-  if (status === 'LOW_BATTERY') return 'warning'
-  if (status === 'UNREACHABLE') return 'error'
-  return 'grey'
-}
-
-function statusLabel(status: Device['status']): string {
-  return status === 'OPERATIONAL'
-    ? 'Operativo'
-    : status === 'LOW_BATTERY'
-      ? 'Batería baja'
-      : status === 'UNREACHABLE'
-        ? 'Sin comunicación'
-        : 'Dado de baja'
-}
-
-function dateTime(value: string | null): string {
-  if (!value) return 'Sin lectura'
-  return new Intl.DateTimeFormat('es-PE', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(new Date(value))
-}
-
-watch(incidentFilter, () => {
-  if (selectedLotId.value) void loadLot(selectedLotId.value)
+onMounted(() => {
+  searchInput.value = filters.value.search
+  void loadInstitutions()
+  void load()
 })
-onMounted(load)
+
+defineExpose({ applyFilters })
 </script>
 
 <template>
   <PageHeader
-    eyebrow="Sensado e infraestructura"
-    title="Dispositivos e incidencias"
-    subtitle="Supervisa la comunicación de sensores y atiende las incidencias del estacionamiento."
+    eyebrow="Plataforma"
+    title="Inventario IoT global"
+    subtitle="Sensores y gateways de todas las universidades, con su salud, última comunicación y batería."
   >
     <template #actions>
-      <v-select
-        v-model="selectedLotId"
-        :items="lots"
-        item-title="name"
-        item-value="id"
-        label="Estacionamiento"
-        density="compact"
-        variant="outlined"
-        hide-details
-        class="lot-select"
-        :loading="loading && !lots.length"
-        @update:model-value="(id: number) => loadLot(id)"
-      />
-      <v-btn v-if="isAdmin" color="primary" prepend-icon="mdi-plus" class="text-none" @click="openDialog('register')">
-        Registrar dispositivo
+      <v-btn variant="outlined" prepend-icon="mdi-refresh" class="text-none" :loading="loading" @click="load">
+        Actualizar
       </v-btn>
     </template>
   </PageHeader>
 
-  <v-alert v-if="error" type="error" variant="tonal" class="mb-5" role="alert">{{ error }}</v-alert>
-  <v-alert v-if="!isAdmin" type="info" variant="tonal" class="mb-5" role="note">
-    Tu rol de operador permite monitorear dispositivos e incidencias. Las acciones de registro, asignación, baja y resolución están reservadas al administrador.
-  </v-alert>
+  <v-alert v-if="error" type="error" variant="tonal" class="mb-4" role="alert">{{ error }}</v-alert>
 
-  <v-row class="mb-4">
-    <v-col cols="12" sm="4">
-      <v-card class="surface-card stat-card">
-        <v-card-text class="pa-5">
-          <div class="stat-icon"><v-icon icon="mdi-access-point-network" /></div>
-          <div class="stat-value">{{ devices.filter((d) => d.status !== 'DECOMMISSIONED').length }}</div>
-          <div class="stat-label">Dispositivos activos</div>
-        </v-card-text>
-      </v-card>
+  <v-row v-if="result" class="mb-2" data-test="counts">
+    <v-col cols="6" md="3">
+      <v-card class="surface-card stat-card h-100"><v-card-text class="pa-5">
+        <div class="stat-value">{{ result.counts.total }}</div>
+        <div class="stat-label">Dispositivos con estos filtros</div>
+      </v-card-text></v-card>
     </v-col>
-    <v-col cols="12" sm="4">
-      <v-card class="surface-card stat-card">
-        <v-card-text class="pa-5">
-          <div class="stat-icon" style="background: #fff0ef; color: #bd5b55"><v-icon icon="mdi-access-point-off" /></div>
-          <div class="stat-value">{{ needsAttention }}</div>
-          <div class="stat-label">Requieren atención</div>
-        </v-card-text>
-      </v-card>
+    <v-col cols="6" md="3">
+      <v-card class="surface-card stat-card h-100"><v-card-text class="pa-5">
+        <div class="stat-value">{{ result.counts.healthy }}</div>
+        <div class="stat-label">{{ result.counts.healthy }} operativos</div>
+      </v-card-text></v-card>
     </v-col>
-    <v-col cols="12" sm="4">
-      <v-card class="surface-card stat-card">
-        <v-card-text class="pa-5">
-          <div class="stat-icon" style="background: #fff4e6; color: #b67a23"><v-icon icon="mdi-alert-outline" /></div>
-          <div class="stat-value">{{ openIncidents }}</div>
-          <div class="stat-label">Incidencias abiertas</div>
-        </v-card-text>
-      </v-card>
+    <v-col cols="6" md="3">
+      <v-card class="surface-card stat-card h-100"><v-card-text class="pa-5">
+        <div class="stat-value text-error">{{ result.counts.unreachable }}</div>
+        <div class="stat-label">{{ result.counts.unreachable }} sin comunicación</div>
+      </v-card-text></v-card>
+    </v-col>
+    <v-col cols="6" md="3">
+      <v-card class="surface-card stat-card h-100"><v-card-text class="pa-5">
+        <div class="stat-value text-warning">{{ result.counts.lowBattery }}</div>
+        <div class="stat-label">{{ result.counts.lowBattery }} con batería baja</div>
+      </v-card-text></v-card>
     </v-col>
   </v-row>
 
-  <v-card class="surface-card mb-5">
-    <v-card-text class="pa-0">
-      <div class="d-flex flex-wrap justify-space-between align-center ga-3 px-5 pt-5 pb-3">
-        <div>
-          <div class="section-title">Inventario de dispositivos</div>
-          <div class="section-caption mt-1">
-            {{ selectedLot?.name || 'Selecciona un estacionamiento' }} · {{ devices.length }} registros
-          </div>
-        </div>
+  <v-card class="surface-card">
+    <v-card-text class="pa-5 pa-md-6">
+      <div class="d-flex flex-wrap ga-3 mb-4">
+        <v-select
+          :model-value="filters.institutionId"
+          :items="institutions"
+          item-title="name"
+          item-value="id"
+          label="Universidad"
+          density="compact"
+          variant="outlined"
+          hide-details
+          clearable
+          style="max-width: 280px"
+          @update:model-value="applyFilters({ institutionId: $event ?? null })"
+        />
+        <v-select
+          :model-value="filters.status"
+          :items="statusOptions"
+          label="Salud"
+          density="compact"
+          variant="outlined"
+          hide-details
+          clearable
+          style="max-width: 200px"
+          @update:model-value="applyFilters({ status: $event ?? null })"
+        />
+        <v-select
+          :model-value="filters.type"
+          :items="typeOptions"
+          label="Tipo"
+          density="compact"
+          variant="outlined"
+          hide-details
+          clearable
+          style="max-width: 200px"
+          @update:model-value="applyFilters({ type: $event ?? null })"
+        />
+        <v-text-field
+          v-model="searchInput"
+          label="Busca por identificador"
+          prepend-inner-icon="mdi-magnify"
+          density="compact"
+          variant="outlined"
+          hide-details
+          clearable
+          style="max-width: 260px"
+          @keydown.enter="applyFilters({ search: searchInput })"
+          @click:clear="applyFilters({ search: '' })"
+        />
       </div>
-      <v-progress-linear v-if="loading" indeterminate color="primary" />
-      <v-table v-if="devices.length" class="device-table" density="comfortable">
+      <v-progress-linear v-if="loading" indeterminate color="primary" class="mb-2" />
+
+      <v-table v-if="result?.items.length" data-test="devices" density="comfortable">
         <thead>
           <tr>
             <th class="table-head">Dispositivo</th>
-            <th class="table-head">Tipo</th>
-            <th class="table-head">Estado</th>
+            <th class="table-head">Salud</th>
+            <th class="table-head">Universidad y estacionamiento</th>
+            <th class="table-head">Ubicación</th>
             <th class="table-head">Batería</th>
-            <th class="table-head">Última lectura</th>
-            <th class="table-head">Asignación</th>
-            <th class="table-head">Acciones</th>
+            <th class="table-head">Última comunicación</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="device in devices" :key="device.id">
+          <tr v-for="device in result.items" :key="device.id">
             <td class="table-cell">
-              <div class="font-weight-bold">{{ device.hardwareId }}</div>
-              <div class="text-caption text-medium-emphasis">ID {{ device.id }} · cada {{ device.reportIntervalSeconds }} s</div>
+              <div class="font-weight-medium">{{ device.hardwareId }}</div>
+              <div class="text-caption text-medium-emphasis">
+                {{ deviceTypeLabel(device.type) }}{{ device.firmwareVersion ? ` · v${device.firmwareVersion}` : '' }}
+              </div>
             </td>
-            <td class="table-cell">{{ device.type.replaceAll('_', ' ') }}</td>
             <td class="table-cell">
-              <v-chip :color="statusColor(device.status)" variant="tonal" size="small">
-                {{ statusLabel(device.status) }}
+              <v-chip size="small" variant="tonal" :color="deviceStatusColor(device.status)">
+                {{ deviceStatusLabel(device.status) }}
               </v-chip>
             </td>
             <td class="table-cell">
-              {{ device.batteryPct == null ? '—' : `${device.batteryPct}%` }}
-            </td>
-            <td class="table-cell">{{ dateTime(device.lastSeenAt) }}</td>
-            <td class="table-cell">
-              {{ device.spaceId ? `Espacio #${device.spaceId}` : device.accessId ? `Acceso #${device.accessId}` : 'Sin asignar' }}
+              <div>{{ device.institutionName }}</div>
+              <div class="text-caption text-medium-emphasis">{{ device.parkingLotName }}</div>
             </td>
             <td class="table-cell">
-              <div v-if="isAdmin && device.status !== 'DECOMMISSIONED'" class="d-flex align-center">
-                <v-btn
-                  v-if="device.type !== 'GATEWAY'"
-                  icon="mdi-link-variant"
-                  size="small"
-                  variant="text"
-                  aria-label="Asignar dispositivo"
-                  @click="openDialog('assign', device)"
-                />
-                <v-btn
-                  v-if="device.type !== 'GATEWAY'"
-                  icon="mdi-alert-plus-outline"
-                  size="small"
-                  variant="text"
-                  aria-label="Registrar incidencia"
-                  @click="openDialog('incident', device)"
-                />
-                <v-btn
-                  icon="mdi-archive-arrow-down-outline"
-                  size="small"
-                  variant="text"
-                  color="error"
-                  aria-label="Dar de baja dispositivo"
-                  @click="decommission(device)"
-                />
-              </div>
-              <span v-else class="text-caption text-medium-emphasis">—</span>
+              {{ device.spaceLabel ? `Espacio ${device.spaceLabel}` : device.accessName ? `Acceso ${device.accessName}` : '—' }}
             </td>
+            <td class="table-cell">{{ device.batteryPct == null ? '—' : `${device.batteryPct}%` }}</td>
+            <td class="table-cell">{{ dateTimeLabel(device.lastSeenAt) }}</td>
           </tr>
         </tbody>
       </v-table>
-      <div v-else-if="!loading && !error" class="empty-state">
+      <div v-else-if="result && !loading" class="empty-state">
         <div>
           <v-icon icon="mdi-access-point-network-off" size="38" />
-          <div class="font-weight-medium">No hay dispositivos para este estacionamiento</div>
-          <div class="text-caption mt-1">Registra sensores para ver su estado operativo.</div>
+          <div class="font-weight-medium">No hay dispositivos con estos filtros</div>
+          <div class="text-caption mt-1">Cambia o limpia los filtros para ver más resultados.</div>
         </div>
+      </div>
+
+      <div v-if="result && totalPages > 1" class="d-flex justify-end mt-4">
+        <v-pagination
+          :model-value="page + 1"
+          :length="totalPages"
+          density="comfortable"
+          total-visible="6"
+          @update:model-value="changePage"
+        />
       </div>
     </v-card-text>
   </v-card>
-
-  <v-card class="surface-card">
-    <v-card-text class="pa-5">
-      <div class="d-flex flex-wrap justify-space-between align-center ga-3 mb-4">
-        <div>
-          <div class="section-title">Incidencias</div>
-          <div class="section-caption mt-1">Alertas automáticas y reportes del equipo</div>
-        </div>
-        <div class="d-flex align-center ga-2">
-          <v-select
-            v-model="incidentFilter"
-            :items="[{ title: 'Abiertas', value: 'OPEN' }, { title: 'Resueltas', value: 'RESOLVED' }, { title: 'Todas', value: 'ALL' }]"
-            density="compact"
-            variant="outlined"
-            hide-details
-            aria-label="Filtrar incidencias"
-            style="min-width: 150px"
-          />
-          <v-btn v-if="isAdmin" variant="tonal" color="primary" prepend-icon="mdi-alert-plus-outline" class="text-none" :disabled="!devices.length" @click="openDialog('incident')">
-            Reportar
-          </v-btn>
-        </div>
-      </div>
-      <v-table v-if="incidents.length" density="comfortable">
-        <thead>
-          <tr><th class="table-head">Dispositivo</th><th class="table-head">Categoría</th><th class="table-head">Fecha</th><th class="table-head">Detalle</th><th class="table-head">Estado</th><th class="table-head">Acción</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="incident in incidents" :key="incident.id">
-            <td class="table-cell font-weight-medium">{{ incident.hardwareId || `#${incident.deviceId ?? '—'}` }}</td>
-            <td class="table-cell">{{ incidentCategoryLabel(incident) }}</td>
-            <td class="table-cell">{{ dateTime(incident.occurredAt) }}</td>
-            <td class="table-cell">{{ incident.details || '—' }}</td>
-            <td class="table-cell">
-              <v-chip :color="incident.open ? 'error' : 'success'" variant="tonal" size="small">
-                {{ incident.open ? 'Abierta' : 'Resuelta' }}
-              </v-chip>
-            </td>
-            <td class="table-cell">
-              <v-btn v-if="isAdmin && incident.open" size="small" variant="text" color="primary" class="text-none" @click="resolveIncident(incident)">
-                Resolver
-              </v-btn>
-              <span v-else class="text-caption text-medium-emphasis">—</span>
-            </td>
-          </tr>
-        </tbody>
-      </v-table>
-      <div v-else-if="!loading && !error" class="empty-state" style="min-height: 120px">
-        <div><v-icon icon="mdi-check-circle-outline" size="34" color="success" /><div class="font-weight-medium">No hay incidencias en este filtro</div></div>
-      </div>
-    </v-card-text>
-  </v-card>
-
-  <v-dialog v-model="dialogOpen" max-width="540" persistent>
-    <v-card rounded="xl">
-      <v-card-title class="pt-6 px-6 text-h6 font-weight-bold">
-        {{ dialogKind === 'register' ? 'Registrar dispositivo' : dialogKind === 'assign' ? 'Asignar dispositivo' : 'Reportar incidencia' }}
-      </v-card-title>
-      <v-card-text class="px-6">
-        <v-alert v-if="error" type="error" variant="tonal" class="mb-4" role="alert">{{ error }}</v-alert>
-        <template v-if="dialogKind === 'register'">
-          <v-text-field v-model="registerForm.hardwareId" label="Identificador de hardware" variant="outlined" required />
-          <v-select
-            v-model="registerForm.type"
-            :items="[{ title: 'Sensor de espacio', value: 'SPACE_SENSOR' }, { title: 'Sensor de acceso', value: 'PASS_SENSOR' }, { title: 'Gateway', value: 'GATEWAY' }]"
-            label="Tipo de dispositivo"
-            variant="outlined"
-          />
-          <v-text-field v-model.number="registerForm.reportIntervalSeconds" label="Intervalo de reporte (segundos)" type="number" variant="outlined" />
-          <v-text-field v-model="registerForm.gatewayId" label="ID del gateway (opcional)" type="number" variant="outlined" />
-          <v-text-field v-model="registerForm.firmwareVersion" label="Versión de firmware (opcional)" variant="outlined" />
-        </template>
-        <template v-else-if="dialogKind === 'assign' && assignmentDevice">
-          <div class="quiet-alert pa-3 mb-4">
-            {{ assignmentDevice.hardwareId }} · {{ assignmentDevice.type.replaceAll('_', ' ') }}
-          </div>
-          <v-select
-            v-if="assignmentDevice.type === 'SPACE_SENSOR'"
-            v-model="assignmentForm.spaceId"
-            :items="spaceOptions"
-            label="Espacio"
-            variant="outlined"
-            clearable
-            no-data-text="Añade un espacio al layout antes de asignar el sensor"
-          />
-          <v-select
-            v-else-if="assignmentDevice.type === 'PASS_SENSOR'"
-            v-model="assignmentForm.accessId"
-            :items="accessOptions"
-            label="Acceso"
-            variant="outlined"
-            clearable
-            no-data-text="Añade un acceso antes de asignar el sensor"
-          />
-        </template>
-        <template v-else-if="dialogKind === 'incident'">
-          <v-select
-            v-model="incidentForm.deviceId"
-            :items="devices.filter((device) => device.status !== 'DECOMMISSIONED').map((device) => ({ title: device.hardwareId, value: device.id }))"
-            label="Dispositivo"
-            variant="outlined"
-            required
-          />
-          <v-select
-            v-model="incidentForm.category"
-            :items="[{ title: 'Sin comunicación', value: 'NO_COMMUNICATION' }, { title: 'Datos incorrectos', value: 'WRONG_DATA' }, { title: 'Batería baja', value: 'LOW_BATTERY' }, { title: 'Otro', value: 'OTHER' }]"
-            label="Categoría"
-            variant="outlined"
-          />
-          <v-textarea v-model="incidentForm.details" label="Detalle (opcional)" variant="outlined" rows="3" />
-        </template>
-      </v-card-text>
-      <v-card-actions class="px-6 pb-5">
-        <v-spacer />
-        <v-btn variant="text" class="text-none" :disabled="saving" @click="dialogOpen = false; dialogKind = null">Cancelar</v-btn>
-        <v-btn
-          color="primary"
-          class="text-none"
-          :loading="saving"
-          :disabled="dialogKind === 'register' ? !registerForm.hardwareId.trim() : dialogKind === 'assign' ? !(assignmentForm.spaceId || assignmentForm.accessId) : !incidentForm.deviceId"
-          @click="dialogKind === 'register' ? registerDevice() : dialogKind === 'assign' ? assignDevice() : reportIncident()"
-        >
-          {{ dialogKind === 'register' ? 'Registrar' : dialogKind === 'assign' ? 'Guardar asignación' : 'Crear incidencia' }}
-        </v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
-
-  <v-snackbar v-model="noticeOpen" color="success" timeout="3500" role="status">{{ notice }}</v-snackbar>
 </template>
-
-<style scoped>
-.lot-select {
-  width: min(100%, 300px);
-}
-
-.device-table {
-  overflow-x: auto;
-}
-</style>

@@ -1,69 +1,77 @@
-import { createRouter, createWebHistory } from 'vue-router'
-import { activeSession } from './session'
+import { createRouter, createWebHistory, type RouteLocationNormalized, type RouterHistory } from 'vue-router'
+import { activeSession, type ActiveSession } from './session'
 import AppShell from './components/AppShell.vue'
 
-const router = createRouter({
-  history: createWebHistory(),
-  routes: [
-    { path: '/login', name: 'login', component: () => import('./views/LoginView.vue') },
-    {
-      path: '/',
-      component: AppShell,
-      redirect: '/dashboard',
-      children: [
-        {
-          path: 'dashboard',
-          name: 'dashboard',
-          component: () => import('./views/DashboardView.vue'),
-          meta: { title: 'Inicio de operación' },
-        },
-        {
-          path: 'lots',
-          name: 'lots',
-          component: () => import('./views/LotsView.vue'),
-          meta: { title: 'Estacionamientos y layout', adminOnly: true },
-        },
-        {
-          path: 'devices',
-          name: 'devices',
-          component: () => import('./views/DevicesView.vue'),
-          meta: { title: 'Dispositivos e incidencias' },
-        },
-        {
-          path: 'analytics',
-          name: 'analytics',
-          component: () => import('./views/AnalyticsView.vue'),
-          meta: { title: 'Analítica y precisión', adminOnly: true },
-        },
-        {
-          path: 'calendar',
-          name: 'calendar',
-          component: () => import('./views/CalendarView.vue'),
-          meta: { title: 'Calendario del campus', adminOnly: true },
-        },
-        {
-          path: 'team',
-          name: 'team',
-          component: () => import('./views/TeamView.vue'),
-          meta: { title: 'Equipo y dominios', adminOnly: true },
-        },
-      ],
-    },
-    { path: '/:pathMatch(.*)*', redirect: '/' },
-  ],
-})
+declare module 'vue-router' {
+  interface RouteMeta {
+    title?: string
+    /** Reachable with or without a session (the invitation link). */
+    public?: boolean
+  }
+}
 
-router.beforeEach((to) => {
-  const session = activeSession.value
-  if (to.name !== 'login' && !session) return { name: 'login' }
-  if (to.name === 'login' && session) return { name: 'dashboard' }
-  if (to.meta.adminOnly && session?.user.role !== 'ADMIN') {
-    return { name: 'dashboard' }
-  }
-  if (session && !['ADMIN', 'OPERATOR'].includes(session.user.role)) {
-    return { name: 'login', query: { reason: 'role' } }
-  }
+export const platformRole = 'PLATFORM_ADMIN'
+
+/** Only PLATFORM_ADMIN uses the console; other sessions see the forbidden page. */
+export function resolveAccess(to: RouteLocationNormalized, session: ActiveSession | null) {
+  if (to.meta.public) return true
+  if (!session) return to.name === 'login' ? true : { name: 'login' }
+  const allowed = session.user.role === platformRole
+  if (to.name === 'login') return { name: allowed ? 'dashboard' : 'forbidden' }
+  if (!allowed) return to.name === 'forbidden' ? true : { name: 'forbidden' }
+  if (to.name === 'forbidden') return { name: 'dashboard' }
   return true
-})
+}
 
-export default router
+export function createAppRouter(history: RouterHistory = createWebHistory()) {
+  const router = createRouter({
+    history,
+    routes: [
+      { path: '/login', name: 'login', component: () => import('./views/LoginView.vue') },
+      {
+        path: '/accept-invitation',
+        name: 'accept-invitation',
+        component: () => import('./views/AcceptInvitationView.vue'),
+        meta: { public: true },
+      },
+      { path: '/forbidden', name: 'forbidden', component: () => import('./views/ForbiddenView.vue') },
+      {
+        path: '/',
+        component: AppShell,
+        redirect: '/dashboard',
+        children: [
+          {
+            path: 'dashboard',
+            name: 'dashboard',
+            component: () => import('./views/DashboardView.vue'),
+            meta: { title: 'Dashboard general' },
+          },
+          {
+            path: 'institutions',
+            name: 'institutions',
+            component: () => import('./views/InstitutionsView.vue'),
+            meta: { title: 'Universidades' },
+          },
+          {
+            path: 'institutions/:institutionId',
+            name: 'institution',
+            component: () => import('./views/InstitutionDetailView.vue'),
+            meta: { title: 'Ficha de universidad' },
+          },
+          {
+            path: 'devices',
+            name: 'devices',
+            component: () => import('./views/DevicesView.vue'),
+            meta: { title: 'Inventario IoT global' },
+          },
+        ],
+      },
+      { path: '/:pathMatch(.*)*', redirect: '/' },
+    ],
+  })
+
+  router.beforeEach((to) => resolveAccess(to, activeSession.value))
+  return router
+}
+
+export default createAppRouter()
