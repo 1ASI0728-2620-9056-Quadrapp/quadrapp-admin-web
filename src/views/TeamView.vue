@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { api, errorMessage } from '../api'
 import PageHeader from '../components/PageHeader.vue'
 import { activeSession } from '../session'
@@ -111,6 +111,11 @@ function statusColor(status: string): string {
   if (status === 'PENDING') return 'warning'
   return 'grey'
 }
+
+// A dialog's error belongs to the dialog: closing it discards the error.
+watch(dialogOpen, (open) => {
+  if (!open) error.value = ''
+})
 
 onMounted(load)
 </script>

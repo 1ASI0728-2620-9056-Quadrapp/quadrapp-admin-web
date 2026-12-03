@@ -65,6 +65,12 @@ describe('team', () => {
       alert.textContent?.includes('Ese correo ya tiene una invitación pendiente.'),
     )
     expect(alerts).toHaveLength(1)
+
+    await buttonNamed(wrapper, 'Cancelar').trigger('click')
+    const left = [...document.body.querySelectorAll('.v-alert')].filter((alert) =>
+      alert.textContent?.includes('Ese correo ya tiene una invitación pendiente.'),
+    )
+    expect(left).toHaveLength(0)
     wrapper.unmount()
   })
 })

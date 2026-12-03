@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { api, errorMessage } from '../api'
 import PageHeader from '../components/PageHeader.vue'
 import type { CalendarEvent, ParkingLot, Zone } from '../types'
@@ -150,6 +150,11 @@ function dateTime(value: string): string {
   }).format(new Date(value))
 }
 
+// A dialog's error belongs to the dialog: closing it discards the error.
+watch(dialogOpen, (open) => {
+  if (!open) error.value = ''
+})
+
 onMounted(load)
 </script>
 
@@ -210,7 +215,7 @@ onMounted(load)
                 </div>
                 <div class="text-caption text-medium-emphasis mt-1">
                   {{ dateTime(event.startAt) }} — {{ dateTime(event.endAt) }}
-                  <span v-if="event.zoneId"> · Zona #{{ event.zoneId }}</span>
+                  <span v-if="event.zoneId"> · {{ zones.find((zone) => zone.id === event.zoneId)?.name ?? 'Zona' }}</span>
                   <span v-else> · Todo el estacionamiento</span>
                 </div>
               </div>
