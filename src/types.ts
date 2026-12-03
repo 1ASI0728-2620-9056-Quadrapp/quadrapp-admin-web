@@ -17,134 +17,99 @@ export interface AuthResponse {
   expiresAt: string
 }
 
-export interface ParkingLot {
-  id: number
-  institutionId: number
-  name: string
-  address: string | null
-  opensAt: string | null
-  closesAt: string | null
-  saturationThresholdPct: number
-  lowBatteryThresholdPct: number
-  staleAfterSeconds: number
-  flowWindowMinutes: number
-  accuracyMarginPct: number
-  occupiedDebounceS: number
-  freedDebounceS: number
-  lowAvailabilityPct: number
-  layoutVersion: number
-  active: boolean
+/** Unknown spaces never count as free. */
+export interface OccupancyCounts {
+  capacity: number
+  free: number
+  occupied: number
+  unknown: number
 }
 
-export interface Zone {
-  id: number
-  parkingLotId: number
-  name: string
-  description: string | null
-  sortOrder: number
+/** `withIssues` includes the unreachable and the low-battery devices. */
+export interface DeviceCounts {
+  total: number
+  healthy: number
+  withIssues: number
+  unreachable: number
+  lowBattery: number
 }
 
-export interface Level {
-  id: number
-  zoneId: number
-  name: string
-  sortOrder: number
-}
+export type InstitutionStatus = 'ONBOARDING' | 'ACTIVE' | 'INACTIVE'
 
-export interface Space {
-  id: number
-  levelId: number
-  label: string
-  type: 'STANDARD' | 'ACCESSIBLE'
-  posX: number | null
-  posY: number | null
-  status: 'FREE' | 'OCCUPIED' | 'UNKNOWN'
-  active: boolean
-}
-
-export interface ParkingAccess {
-  id: number
-  parkingLotId: number
-  name: string
-  type: 'ENTRY' | 'EXIT' | 'BIDIRECTIONAL'
-  flowCountingEnabled: boolean
-}
-
-export interface Occupancy {
-  scopeType: string
-  scopeId: number
-  takenAt: string
-  totalSpaces: number
-  freeCount: number
-  occupiedCount: number
-  unknownCount: number
-}
-
-export interface OccupancySnapshot extends Occupancy {
-  id: number
-  zoneId: number
-}
-
-export interface Device {
-  id: number
-  parkingLotId: number
+/** A device without communication; gateways first. */
+export interface PlatformAlert {
+  deviceId: number
   hardwareId: string
-  type: 'SPACE_SENSOR' | 'PASS_SENSOR' | 'GATEWAY'
-  reportIntervalSeconds: number
-  status: 'OPERATIONAL' | 'UNREACHABLE' | 'LOW_BATTERY' | 'DECOMMISSIONED'
+  type: DeviceType
+  institutionId: number
+  institutionName: string
+  parkingLotId: number
+  parkingLotName: string
+  lastSeenAt: string | null
+}
+
+export interface PlatformLot {
+  id: number
+  name: string
+  active: boolean
+  occupancy: OccupancyCounts
+  devices: DeviceCounts
+}
+
+/** GET /platform/institutions/{institutionId} and each row of the overview. */
+export interface PlatformInstitution {
+  id: number
+  name: string
+  status: InstitutionStatus
+  occupancy: OccupancyCounts
+  devices: DeviceCounts
+  parkingLots: PlatformLot[]
+}
+
+/** GET /platform/overview */
+export interface PlatformOverview {
+  serverTime: string
+  institutions: number
+  activeInstitutions: number
+  onboardingInstitutions: number
+  parkingLots: number
+  occupancy: OccupancyCounts
+  devices: DeviceCounts
+  alerts: PlatformAlert[]
+  institutionRows: PlatformInstitution[]
+}
+
+export type DeviceType = 'SPACE_SENSOR' | 'PASS_SENSOR' | 'GATEWAY'
+export type DeviceStatus = 'OPERATIONAL' | 'LOW_BATTERY' | 'UNREACHABLE'
+
+export interface InventoryDevice {
+  id: number
+  hardwareId: string
+  type: DeviceType
+  status: DeviceStatus
+  institutionId: number
+  institutionName: string
+  parkingLotId: number
+  parkingLotName: string
   gatewayId: number | null
   spaceId: number | null
+  spaceLabel: string | null
   accessId: number | null
-  directional: boolean | null
+  accessName: string | null
   batteryPct: number | null
   firmwareVersion: string | null
   lastSeenAt: string | null
-  decommissionedAt: string | null
+  registeredAt: string
 }
 
-export interface DeviceIncident {
-  id: number
-  parkingLotId: number
-  deviceId: number | null
-  hardwareId: string | null
-  type: string
-  category: 'NO_COMMUNICATION' | 'WRONG_DATA' | 'LOW_BATTERY' | 'OTHER' | null
-  details: string | null
-  occurredAt: string
-  resolvedAt: string | null
-  open: boolean
-}
-
-export interface Forecast {
-  id: number
-  parkingLotId: number
-  horizonMinutes: number
-  generatedAt: string
-  targetAt: string
-  expectedOccupancyPct: number
-  confidence: number
-  confidenceLevel: string
-  method: string
-  modelVersion: string
-  observedOccupancyPct: number | null
-  absoluteError: number | null
-}
-
-export interface AccuracyMetrics {
-  evaluatedForecasts: number
-  meanAbsoluteErrorPct: number | null
-}
-
-export interface CalendarEvent {
-  id: number
-  parkingLotId: number | null
-  zoneId: number | null
-  name: string
-  startAt: string
-  endAt: string
-  type: 'CLASSES' | 'EXAMS' | 'RECESS' | 'CAMPUS_EVENT'
-  impact: 'LOW' | 'MEDIUM' | 'HIGH' | null
-  cancelledAt: string | null
+/** GET /platform/devices; the counts cover every device that matches the filters. */
+export interface DevicePage {
+  serverTime: string
+  page: number
+  size: number
+  totalItems: number
+  counts: DeviceCounts
+  items: InventoryDevice[]
 }
 
 export interface InstitutionDomain {
@@ -153,6 +118,25 @@ export interface InstitutionDomain {
   domain: string
   verified: boolean
   verifiedAt: string | null
+}
+
+/** GET /iam/institutions */
+export interface InstitutionDirectoryEntry {
+  id: number
+  name: string
+  status: InstitutionStatus
+  domains: InstitutionDomain[]
+  /** `status` is INVITED until the invitation is accepted. */
+  firstAdministrator: { id: number; email: string; fullName: string; status: string } | null
+  createdAt: string
+}
+
+export interface Institution {
+  id: number
+  name: string
+  active: boolean
+  createdAt: string
+  updatedAt: string
 }
 
 export interface InstitutionUser {
@@ -165,7 +149,21 @@ export interface InstitutionUser {
   lastLoginAt: string | null
 }
 
+/** POST /iam/institutions/onboardings */
+export interface OnboardingRequest {
+  name: string
+  domains: string[]
+  adminEmail: string
+}
+
+/** POST /iam/invitation-acceptances */
+export interface InvitationAcceptanceRequest {
+  invitationToken: string
+  fullName: string
+}
+
 export interface ApiErrorResponse {
+  status?: number
   message?: string
   detail?: string
   title?: string

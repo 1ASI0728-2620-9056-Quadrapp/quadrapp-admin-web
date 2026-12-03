@@ -14,7 +14,7 @@ const loading = ref(false)
 const error = ref('')
 const notice = ref('')
 const emailRules = [
-  (value: string) => !!value || 'Ingresa tu correo institucional.',
+  (value: string) => !!value || 'Ingresa tu correo.',
   (value: string) => /.+@.+\..+/.test(value) || 'Ingresa un correo válido.',
 ]
 
@@ -41,10 +41,7 @@ async function signIn(): Promise<void> {
       email: email.value.trim(),
       otpCode: otpCode.value,
     })
-    if (!['ADMIN', 'OPERATOR'].includes(data.user.role)) {
-      error.value = 'Este portal es exclusivo para administradores y operadores de estacionamiento.'
-      return
-    }
+    // The router guard shows sessions without PLATFORM_ADMIN a message and sign-out.
     saveSession(data)
     await router.replace({ name: 'dashboard' })
   } catch (requestError) {
@@ -64,17 +61,17 @@ async function signIn(): Promise<void> {
         </div>
         <div>
           <div class="text-h5 font-weight-bold text-white" style="letter-spacing: -.05em">quadrapp</div>
-          <div class="text-caption" style="color: #9ab5b4">OPERACIONES DE ESTACIONAMIENTO</div>
+          <div class="text-caption" style="color: #9ab5b4">CONSOLA DE PLATAFORMA</div>
         </div>
       </div>
 
       <div style="position: relative; z-index: 1; max-width: 500px">
-        <div class="eyebrow mb-4" style="color: #83c9b8">Una mirada clara al campus</div>
+        <div class="eyebrow mb-4" style="color: #83c9b8">Todas las universidades, una sola vista</div>
         <h1 class="text-h3 font-weight-bold mb-4" style="line-height: 1.12; letter-spacing: -.05em">
-          Anticipa la demanda.<br />Opera con confianza.
+          Da de alta universidades.<br />Vigila la red IoT.
         </h1>
         <p class="text-body-1" style="color: #a9c1c1; max-width: 440px; line-height: 1.7">
-          Disponibilidad en tiempo real, pronósticos e información operativa de tu estacionamiento, en un solo lugar.
+          Ocupación, salud de los dispositivos y estado del onboarding de cada universidad de la plataforma, en un solo lugar.
         </p>
       </div>
 
@@ -85,14 +82,14 @@ async function signIn(): Promise<void> {
 
     <section class="login-form-panel">
       <v-form class="login-form" @submit.prevent="requested ? signIn() : requestCode()">
-        <div class="eyebrow mb-3">Portal institucional</div>
+        <div class="eyebrow mb-3">Consola de plataforma</div>
         <h2 class="login-title mb-2">
           {{ requested ? 'Ingresa tu código' : 'Bienvenido de vuelta' }}
         </h2>
         <p class="text-muted mb-8">
           {{ requested
             ? `Escribe el código de 6 dígitos enviado a ${email}.`
-            : 'Inicia sesión con el correo autorizado de tu institución.' }}
+            : 'Inicia sesión con tu correo de administrador de plataforma.' }}
         </p>
 
         <v-alert
@@ -104,20 +101,11 @@ async function signIn(): Promise<void> {
         >
           Tu sesión expiró. Solicita un nuevo código para continuar.
         </v-alert>
-        <v-alert
-          v-else-if="route.query.reason === 'role'"
-          type="error"
-          variant="tonal"
-          class="mb-5"
-          role="alert"
-        >
-          Esta experiencia requiere el rol ADMIN u OPERATOR de una institución.
-        </v-alert>
 
         <v-text-field
           v-model="email"
-          label="Correo institucional"
-          placeholder="nombre@universidad.edu"
+          label="Correo"
+          placeholder="nombre@quadrapp.io"
           type="email"
           autocomplete="email"
           variant="outlined"
@@ -171,7 +159,7 @@ async function signIn(): Promise<void> {
           :loading="loading"
           :disabled="requested && !/^\d{6}$/.test(otpCode)"
         >
-          {{ requested ? 'Ingresar al portal' : 'Enviar código de acceso' }}
+          {{ requested ? 'Ingresar a la consola' : 'Enviar código de acceso' }}
           <v-icon end icon="mdi-arrow-right" />
         </v-btn>
         <v-btn
@@ -188,7 +176,7 @@ async function signIn(): Promise<void> {
         <div class="d-flex align-start ga-3 mt-8 pa-4 rounded-lg" style="background: #eff6f4">
           <v-icon icon="mdi-shield-check-outline" color="primary" size="20" />
           <p class="text-caption text-medium-emphasis">
-            El acceso se valida con código de un solo uso. Solo los roles autorizados de la institución pueden entrar.
+            El acceso se valida con código de un solo uso. Solo el rol PLATFORM_ADMIN puede usar esta consola.
           </p>
         </div>
       </v-form>

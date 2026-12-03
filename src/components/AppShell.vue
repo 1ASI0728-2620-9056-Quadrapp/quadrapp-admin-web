@@ -2,8 +2,9 @@
 import { computed, ref } from 'vue'
 import { useDisplay } from 'vuetify'
 import { useRoute, useRouter } from 'vue-router'
-import { api, errorMessage } from '../api'
-import { activeSession, clearSession } from '../session'
+import { activeSession } from '../session'
+import { roleLabel } from '../formatters'
+import { signOut as revokeSession } from '../signOut'
 
 const route = useRoute()
 const router = useRouter()
@@ -12,19 +13,11 @@ const drawer = ref(true)
 const notice = ref('')
 const noticeOpen = ref(false)
 
-const navItems = computed(() => {
-  const items = [
-    { title: 'Inicio de operación', icon: 'mdi-view-dashboard-outline', to: '/dashboard' },
-    { title: 'Estacionamientos', icon: 'mdi-parking', to: '/lots', adminOnly: true },
-    { title: 'Dispositivos', icon: 'mdi-access-point-network', to: '/devices' },
-    { title: 'Analítica y precisión', icon: 'mdi-chart-timeline-variant', to: '/analytics', adminOnly: true },
-    { title: 'Calendario', icon: 'mdi-calendar-month-outline', to: '/calendar', adminOnly: true },
-    { title: 'Equipo', icon: 'mdi-account-group-outline', to: '/team', adminOnly: true },
-  ]
-  return items.filter(
-    (item) => !item.adminOnly || activeSession.value?.user.role === 'ADMIN',
-  )
-})
+const navItems = [
+  { title: 'Dashboard general', icon: 'mdi-view-dashboard-outline', to: '/dashboard' },
+  { title: 'Universidades', icon: 'mdi-school-outline', to: '/institutions' },
+  { title: 'Inventario IoT global', icon: 'mdi-access-point-network', to: '/devices' },
+]
 
 const pageTitle = computed(() => String(route.meta.title ?? 'Quadrapp'))
 const userInitials = computed(() =>
@@ -37,18 +30,12 @@ const userInitials = computed(() =>
 )
 
 async function signOut(): Promise<void> {
-  const refreshToken = activeSession.value?.refreshToken
-  try {
-    if (refreshToken) {
-      await api.post('/iam/auth/sign-out', { refreshToken })
-    }
-  } catch (error) {
-    notice.value = `Se cerró la sesión local, pero no se pudo revocar en el servidor: ${errorMessage(error)}`
+  const warning = await revokeSession()
+  if (warning) {
+    notice.value = warning
     noticeOpen.value = true
-  } finally {
-    clearSession()
-    await router.replace({ name: 'login' })
   }
+  await router.replace({ name: 'login' })
 }
 </script>
 
@@ -69,12 +56,12 @@ async function signOut(): Promise<void> {
         <div class="text-white text-h6 font-weight-bold" style="letter-spacing: -0.04em">
           quadrapp
         </div>
-        <div class="text-caption" style="color: #88a6a8">CENTRO DE OPERACIONES</div>
+        <div class="text-caption" style="color: #88a6a8">CONSOLA DE PLATAFORMA</div>
       </div>
     </div>
 
     <div class="px-5 pt-4 pb-2 text-caption text-uppercase" style="color: #718e92; letter-spacing: .12em">
-      Workspace
+      Plataforma
     </div>
     <v-list nav class="pa-0">
       <v-list-item
@@ -101,7 +88,7 @@ async function signOut(): Promise<void> {
               {{ activeSession?.user.fullName }}
             </div>
             <div class="text-caption" style="color: #91aaad">
-              {{ activeSession?.user.role === 'ADMIN' ? 'Administrador' : 'Operador' }}
+              {{ roleLabel(activeSession?.user.role ?? '') }}
             </div>
           </div>
         </div>
